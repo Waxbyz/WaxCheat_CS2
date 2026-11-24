@@ -85,4 +85,61 @@ int hijacking::findProcessWithHandle(ULONG accessMask, LPCSTR windowName, DWORD*
     }
     return 0;
 } 
-    
+
+int hijacking::findAddressWithHandle(HANDLE handle, DWORD pid, uintptr_t* foundAtAddress, LPCSTR windowName) {
+    HANDLE targetHandle = OpenProcess(PROCESS_ALL_ACCESS, false, pid);
+
+    SYSTEM_INFO sysInfo;
+    ULONG_PTR address = (ULONG_PTR)sysInfo.lpMinimumApplicationAddress;
+    ULONG_PTR maxAddress = (ULONG_PTR)sysInfo.lpMaximumApplicationAddress;
+
+    MEMORY_BASIC_INFORMATION mbi;
+    std::vector<BYTE> buffer;
+
+    HWND gameHWND = FindWindowA(nullptr, windowName);
+
+    if(!gameHWND)
+        return 0;
+
+    DWORD gamePID;
+    GetWindowThreadProcessId(gameHWND, &gamePID);
+
+    if(!gamePID)
+        return 0;
+
+    while(address < maxAddress){
+        VirtualQueryEx(targetHandle, (LPCVOID)address, &mbi, sizeof(mbi));
+
+        if(mbi.State == MEM_COMMIT && !(mbi.Protect & PAGE_GUARD) && !(mbi.Protect & PAGE_NOACCESS)) {
+            buffer.resize(mbi.RegionSize);
+            SIZE_T bytesRead = 0;
+
+            for (SIZE_T i = 0; i + sizeof(ULONG_PTR) <= bytesRead; i += sizeof(ULONG_PTR)) {
+                HANDLE found = *(HANDLE*)(buffer.data() + i);
+
+                if(found == handle) {
+                    HANDLE dupedHandle = NULL;
+                    BOOL ok = DuplicateHandle(targetHandle, found, GetCurrentProcess(), &dupedHandle, 0, FALSE, DUPLICATE_SAME_ACCESS);
+
+                     if(ok && dupedHandle){ 
+                        if(gamePID == GetProcessId(dupedHandle)){
+                            if(foundAtAddress){
+                                *foundAtAddress = address + i;
+
+                                CloseHandle(dupedHandle); 
+                                CloseHandle(targetHandle);
+                                return 1;
+                            }
+                        }
+                        CloseHandle(dupedHandle); 
+                    }
+                }
+            }
+        }
+        address += mbi.RegionSize;
+    }
+
+    CloseHandle(targetHandle);
+    return 0;
+}
+

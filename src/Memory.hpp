@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 #include <iostream>
+#include <vector>
 
 #define STATUS_SUCCESS (NTSTATUS)0x00000000L
 
@@ -119,19 +120,6 @@ typedef NTSTATUS (NTAPI* fn_NtCreateThreadEx)(
     IN PPS_ATTRIBUTE_LIST AttributeList OPTIONAL
 );
 
-typedef NTSTATUS (NTAPI* fn_NtWaitForSingleObject)(
-    _In_ HANDLE Handle,
-    _In_ BOOLEAN Alertable,
-    _In_opt_ PLARGE_INTEGER Timeout
-);
-
-typedef NTSTATUS (NTAPI* fn_NtFreeVirtualMemory)(
-    _In_      HANDLE ProcessHandle,
-    _Inout_   PVOID* BaseAddress,
-    _Inout_   PSIZE_T RegionSize,
-    _In_      ULONG FreeType
-);
-
 typedef NTSTATUS (NTAPI* fn_NtClose)(
     IN HANDLE Handle
 );
@@ -139,4 +127,5 @@ typedef NTSTATUS (NTAPI* fn_NtClose)(
 namespace hijacking {
     bool enableSeDebugPrivilege();
     int findProcessWithHandle(ULONG accessMask, LPCSTR windowName, DWORD* processPIDBuffer, HANDLE* duplicatedHandleBuffer, USHORT* originalHandleValue);
+    int findAddressWithHandle(HANDLE handle, DWORD pid, uintptr_t* foundAtAddress, LPCSTR windowName);
 }
