@@ -124,8 +124,50 @@ typedef NTSTATUS (NTAPI* fn_NtClose)(
     IN HANDLE Handle
 );
 
+typedef NTSTATUS (NTAPI *fnNtReadVirtualMemory_t)(
+    HANDLE,    // ProcessHandle
+    PVOID,     // BaseAddress
+    PVOID,     // Buffer
+    SIZE_T,    // NumberOfBytesToRead
+    PSIZE_T    // NumberOfBytesRead
+);
+
+typedef NTSTATUS (NTAPI *fnNtWriteVirtualMemory_t)(
+    HANDLE,    // ProcessHandle
+    PVOID,     // BaseAddress
+    PVOID,     // Buffer
+    SIZE_T,    // NumberOfBytesToWrite
+    PSIZE_T    // NumberOfBytesWritten
+);
+
+struct payloadStruct {
+    // both
+    uintptr_t handleAddress;
+    uintptr_t targetAddress;
+    SIZE_T size;
+
+    // read
+    uintptr_t readBuffer;
+    fnNtReadVirtualMemory_t read;
+    volatile int readSignal;
+
+    // write
+    fnNtWriteVirtualMemory_t write;
+    uintptr_t writeBuffer;
+    volatile int writeSignal;
+};
+
 namespace hijacking {
     bool enableSeDebugPrivilege();
     int findProcessWithHandle(ULONG accessMask, LPCSTR windowName, DWORD* processPIDBuffer, HANDLE* duplicatedHandleBuffer, USHORT* originalHandleValue);
     int findAddressWithHandle(HANDLE handle, DWORD pid, uintptr_t* foundAtAddress, LPCSTR windowName);
+    int prepareCodeInjection(DWORD pid, LPVOID* rShellCodeBaseAddress, LPVOID* wShellCodeBaseAddress, LPVOID* rBufferBaseAddress, LPVOID* wBufferBaseAddress, LPVOID* structBaseAddress);
+
+    int load(DWORD pid, uintptr_t readShellCodeBaseAddress, uintptr_t handleAddress, uintptr_t readBufferAddress, uintptr_t structBaseAddress, uintptr_t writeShellCodeBaseAddress, uintptr_t writeBufferAddress);
+    uintptr_t pread(DWORD pid, uintptr_t address, uintptr_t addressOfReadBuffer, uintptr_t structBaseAddress, SIZE_T size);
+    uintptr_t pwrite(DWORD pid, uintptr_t address, uintptr_t valueToWrite, uintptr_t addressOfWriteBuffer, uintptr_t structBaseAddress, SIZE_T size);
+    int init(ULONG accessMask, LPCSTR windowName, bool debug);
+    int exit(bool debug);
+    int read(uintptr_t address, SIZE_T size);
+    int write(uintptr_t address, uintptr_t value, SIZE_T size);
 }
