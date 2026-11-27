@@ -369,12 +369,12 @@ int hijacking::exit(bool debug){
     return 1;
 }
 
-int hijacking::read(uintptr_t address, SIZE_T size) {
-    int result = hijacking::pread(targetPid, address, readBufferAddress, structAddress, size);
+uintptr_t hijacking::read(uintptr_t address, SIZE_T size) {
+    uintptr_t result = hijacking::pread(targetPid, address, readBufferAddress, structAddress, size);
     return result;
 }
 
-int hijacking::write(uintptr_t address, uintptr_t value, SIZE_T size) {
-    int result = hijacking::pwrite(targetPid, address, value, writeBufferAddress, structAddress, size);
+uintptr_t hijacking::write(uintptr_t address, uintptr_t value, SIZE_T size) {
+    uintptr_t result = hijacking::pwrite(targetPid, address, value, writeBufferAddress, structAddress, size);
     return result;
 }

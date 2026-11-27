@@ -168,6 +168,6 @@ namespace hijacking {
     uintptr_t pwrite(DWORD pid, uintptr_t address, uintptr_t valueToWrite, uintptr_t addressOfWriteBuffer, uintptr_t structBaseAddress, SIZE_T size);
     int init(ULONG accessMask, LPCSTR windowName, bool debug);
     int exit(bool debug);
-    int read(uintptr_t address, SIZE_T size);
-    int write(uintptr_t address, uintptr_t value, SIZE_T size);
+    uintptr_t read(uintptr_t address, SIZE_T size);
+    uintptr_t write(uintptr_t address, uintptr_t value, SIZE_T size);
 }
