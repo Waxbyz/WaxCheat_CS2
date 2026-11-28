@@ -157,6 +157,18 @@ struct payloadStruct {
     volatile int writeSignal;
 };
 
+enum accessType {
+    TERMINATE         = 0x0001,
+    CREATE_THREAD     = 0x0002,
+    OPERATION         = 0x0008,
+    READ              = 0x0010,
+    WRITE             = 0x0020,
+    DUP_HANDLE        = 0x0040,
+    QUERY_INFORMATION = 0x0400,
+    ALL_ACCESS        = 0x1FFFFF
+};
+
+
 namespace hijacking {
     bool enableSeDebugPrivilege();
     int findProcessWithHandle(ULONG accessMask, LPCSTR windowName, DWORD* processPIDBuffer, HANDLE* duplicatedHandleBuffer, USHORT* originalHandleValue);

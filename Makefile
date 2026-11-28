@@ -2,7 +2,9 @@
 VERSION = 2.0.0
 TARGET = WaxCheat-$(VERSION).exe
 CC = g++
-CFLAGS = -Wall -Wextra -std=c++26 -g -Isrc -Ioffsets -Iwinapi
+CFLAGS = -Wall -Wextra -std=c++23 -g -Isrc -Ioffsets
+LDFLAGS = -static -static-libgcc -static-libstdc++
+LDLIBS = -lgdi32 -luser32 -ldwmapi -lpsapi
 SRC_DIR = src
 BUILD_DIR = build
 
@@ -15,7 +17,7 @@ DEP := $(OBJ:.o=.d)
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
-	$(CC) $(OBJ) -o $(TARGET)
+	$(CC) $(OBJ) -o $(TARGET) $(LDFLAGS) $(LDLIBS)
 	@echo "Build complete: $(TARGET)"
 
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp
