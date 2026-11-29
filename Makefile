@@ -1,6 +1,6 @@
 # Settings
-VERSION = 2.0.0
-TARGET = WaxCheat-$(VERSION).exe
+VERSION = 2.0.1
+TARGET = WaxCheats-$(VERSION).exe
 CC = g++
 CFLAGS = -Wall -Wextra -std=c++23 -g -Isrc -Ioffsets
 LDFLAGS = -static -static-libgcc -static-libstdc++
@@ -8,7 +8,7 @@ LDLIBS = -lgdi32 -luser32 -ldwmapi -lpsapi
 SRC_DIR = src
 BUILD_DIR = build
 
-SRC := $(wildcard $(SRC_DIR)/*.cpp)
+SRC := $(wildcard $(SRC_DIR)/*.cpp $(SRC_DIR)/*/*.cpp)
 OBJ := $(SRC:$(SRC_DIR)/%.cpp=$(BUILD_DIR)/%.o)
 DEP := $(OBJ:.o=.d)
 

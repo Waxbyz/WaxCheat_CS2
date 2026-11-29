@@ -1,3 +1,4 @@
+#pragma once
 #include "../offsets/client_dll.hpp"
 #include "../offsets/offsets.hpp"
 
@@ -15,5 +16,9 @@ namespace offsets {
         inline std::ptrdiff_t m_bGlowing = cs2_dumper::schemas::client_dll::CGlowProperty::m_bGlowing;
         inline std::ptrdiff_t m_glowColorOverride = cs2_dumper::schemas::client_dll::CGlowProperty::m_glowColorOverride;
         inline std::ptrdiff_t m_iGlowType = cs2_dumper::schemas::client_dll::CGlowProperty::m_iGlowType;
+    }
+
+    namespace antiflash {
+        inline std::ptrdiff_t m_flFlashDuration = cs2_dumper::schemas::client_dll::C_CSPlayerPawnBase::m_flFlashDuration;
     }
 }
