@@ -1,35 +1,37 @@
-#include <iostream>
-#include <iomanip>
-#include <thread>
 #include <chrono>
-#include <vector>
+#include <iomanip>
+#include <iostream>
 #include <mutex>
+#include <thread>
+#include <vector>
 #include <Windows.h>
-#include <Psapi.h>
+#include <TlHelp32.h>
 #include "Memory.hpp"
-#include "Glow.hpp"
+#include "features/Glow.hpp"
+#include "features/AntiFlash.hpp"
 
 bool g_enabled = true;
-std::thread* g_glowThread = nullptr;
+std::thread* g_workerThread = nullptr;
 std::mutex g_cleanupMutex;
 bool g_cleaned_up = false;
 
 void CleanupEverything() {
     std::lock_guard<std::mutex> lock(g_cleanupMutex);
-    
+
     if (!g_cleaned_up) {
         g_enabled = false;
-        
-        std::cout << "[+] Завершение потока Glow...\n";
-        if (g_glowThread && g_glowThread->joinable()) {
-            g_glowThread->join();
-        }
 
-        std::cout << "[+] Очистка хэндлов и драйвера (hijacking::exit)...\n";
+        std::cout << "[+] Stopping worker thread...\n";
+        if (g_workerThread && g_workerThread->joinable()) {
+            g_workerThread->join();
+        }
+        g_workerThread = nullptr;
+
+        std::cout << "[+] Cleaning up handles and driver (hijacking::exit)...\n";
         hijacking::exit(false);
-        
+
         g_cleaned_up = true;
-        std::cout << "[+] Очистка успешно завершена.\n";
+        std::cout << "[+] Cleanup completed successfully.\n";
     }
 }
 
@@ -38,9 +40,8 @@ BOOL WINAPI ConsoleCtrlHandler(DWORD dwCtrlType) {
         case CTRL_CLOSE_EVENT:
         case CTRL_C_EVENT:
         case CTRL_BREAK_EVENT:
-            std::cout << "[!] Получен сигнал закрытия консоли. Выполняем очистку...\n";
+            std::cout << "[!] Console close signal received. Cleaning up...\n";
             CleanupEverything();
-            ExitProcess(0); 
             return TRUE;
     }
     return FALSE;
@@ -49,38 +50,30 @@ BOOL WINAPI ConsoleCtrlHandler(DWORD dwCtrlType) {
 uintptr_t GetModuleBaseAddress(DWORD pid, const wchar_t* moduleName) {
     if (!pid || !moduleName) return 0;
 
-    HANDLE hProcess = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
-    if (!hProcess) return 0;
-
     uintptr_t moduleBase = 0;
-    DWORD needed = 0;
+    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
 
-    if (EnumProcessModulesEx(hProcess, nullptr, 0, &needed, LIST_MODULES_ALL) && needed > 0) {
-        size_t count = needed / sizeof(HMODULE);
-        std::vector<HMODULE> modules(count);
+    if (hSnap != INVALID_HANDLE_VALUE) {
+        MODULEENTRY32W modEntry{};
+        modEntry.dwSize = sizeof(modEntry);
 
-        if (EnumProcessModulesEx(hProcess, modules.data(), needed, &needed, LIST_MODULES_ALL)) {
-            size_t actualCount = needed / sizeof(HMODULE);
-            wchar_t baseName[MAX_PATH]{};
-
-            for (size_t i = 0; i < actualCount; ++i) {
-                if (GetModuleBaseNameW(hProcess, modules[i], baseName, static_cast<DWORD>(std::size(baseName)))) {
-                    if (_wcsicmp(baseName, moduleName) == 0) {
-                        moduleBase = reinterpret_cast<uintptr_t>(modules[i]);
-                        break;
-                    }
+        if (Module32FirstW(hSnap, &modEntry)) {
+            do {
+                if (_wcsicmp(modEntry.szModule, moduleName) == 0) {
+                    moduleBase = reinterpret_cast<uintptr_t>(modEntry.modBaseAddr);
+                    break;
                 }
-            }
+            } while (Module32NextW(hSnap, &modEntry));
         }
+        CloseHandle(hSnap);
     }
 
-    CloseHandle(hProcess);
     return moduleBase;
 }
 
 void PrintLogo() {
     SetConsoleOutputCP(CP_UTF8);
-    
+
     std::cout << R"(
     ██╗    ██╗ █████╗ ██╗  ██╗ ██████╗██╗  ██╗███████╗ █████╗ ████████╗███████╗
     ██║    ██║██╔══██╗╚██╗██╔╝██╔════╝██║  ██║██╔════╝██╔══██╗╚══██╔══╝██╔════╝
@@ -89,16 +82,16 @@ void PrintLogo() {
     ╚███╔███╔╝██║  ██║██╔╝ ██╗╚██████╗██║  ██║███████╗██║  ██║   ██║   ███████║
      ╚══╝╚══╝ ╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝   ╚═╝   ╚══════╝
     )" << '\n';
-    
+
     std::cout << "Made by Waxby\n\n";
 }
 
 int main() {
     if (!SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE)) {
-        std::cerr << "[-] Ошибка: не удалось установить обработчик событий консоли.\n";
+        std::cerr << "[-] Error: failed to set console control handler.\n";
         return 1;
     }
-    
+
     PrintLogo();
 
     DWORD pid = 0;
@@ -106,13 +99,17 @@ int main() {
     bool window_found_logged = false;
     bool module_fail_logged = false;
 
-    while (true) {
-        if(hijacking::init(WRITE | READ, "Counter-Strike 2", false) != 1) {
-            break;
+    while (g_enabled) {
+        if (hijacking::init(WRITE | READ, "Counter-Strike 2", false) != 1) {
+            std::cerr << "[-] Error: hijacking::init failed.\n";
+            hijacking::exit(false);
+            return 1;
         }
-        
+
         if (HWND hwnd = FindWindowA(nullptr, "Counter-Strike 2")) {
             GetWindowThreadProcessId(hwnd, &pid);
+        } else {
+            pid = 0;
         }
 
         if (pid && !window_found_logged) {
@@ -142,12 +139,23 @@ int main() {
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
     }
 
-    std::cout << "[+] Starting Glow thread (press END to exit)...\n";
+    if (!client_dll_base || !g_enabled) {
+        CleanupEverything();
+        return 0;
+    }
 
-    std::thread glow_thread([&]() {
-        Glow glow(client_dll_base, g_enabled);
+    std::cout << "[+] Starting worker thread (press END to exit)...\n";
+
+    std::thread worker_thread([&]() {
+        Glow glow(client_dll_base);
+        AntiFlash antiFlash(client_dll_base);
+
+        while (g_enabled) {
+            glow.Update();
+            antiFlash.Update();
+        }
     });
-    g_glowThread = &glow_thread;
+    g_workerThread = &worker_thread;
 
     while (g_enabled) {
         if (GetAsyncKeyState(VK_END) & 1) {
@@ -164,7 +172,7 @@ int main() {
     }
 
     CleanupEverything();
-    
+
     std::cout << "[+] Exited cleanly.\n";
     return 0;
 }
