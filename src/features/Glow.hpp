@@ -1,6 +1,6 @@
 #pragma once
 #include "Memory.hpp"
-#include "Offsets.hpp"
+#include "../Offsets.hpp"
 #include <cstdint>
 #include <vector>
 
@@ -12,5 +12,6 @@ private:
     uint32_t GetHealthColor(int health);
 
 public:
-    Glow(uintptr_t client_dll_base, bool& enabled);
+    explicit Glow(uintptr_t client_dll_base);
+    void Update();
 };

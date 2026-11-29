@@ -1,8 +1,6 @@
 #include "Glow.hpp"
 
 #include <algorithm>
-#include <thread>
-#include <chrono>
 #include <iostream>
 #include <exception>
 
@@ -11,7 +9,8 @@ std::vector<uintptr_t> Glow::GetEntityPawns() {
     uintptr_t entity_list_base = static_cast<uintptr_t>(
         hijacking::read(clientBase + offsets::dwEntityList, sizeof(uintptr_t))
     );
-    
+    if (!entity_list_base) return pawns;
+
     for (int i = 1; i < 64; ++i) {
         uintptr_t list_entry = static_cast<uintptr_t>(
             hijacking::read(entity_list_base + ((8 * (i & 0x7FFF) >> 9) + 16), sizeof(uintptr_t))
@@ -55,47 +54,46 @@ uint32_t Glow::GetHealthColor(int health) {
            static_cast<uint32_t>(r);
 }
 
-Glow::Glow(uintptr_t client_dll_base, bool& enabled) : clientBase(client_dll_base) {
-    while (enabled) {
-        try {
-            uintptr_t local_player = static_cast<uintptr_t>(
-                hijacking::read(clientBase + offsets::dwLocalPlayerPawn, sizeof(uintptr_t))
-            );
-            if (!local_player) {
-                continue;
-            }
+Glow::Glow(uintptr_t client_dll_base) : clientBase(client_dll_base) {}
 
-            int local_team = static_cast<int>(
-                hijacking::read(local_player + offsets::m_iTeamNum, sizeof(int))
-            );
-            auto pawns = GetEntityPawns();
-
-            for (uintptr_t entity_pawn : pawns) {
-                if (!entity_pawn) continue;
-
-                int life_state = static_cast<int>(
-                    hijacking::read(entity_pawn + offsets::m_lifeState, sizeof(int))
-                );
-                if (life_state != 256) continue;
-
-                int entity_team = static_cast<int>(
-                    hijacking::read(entity_pawn + offsets::m_iTeamNum, sizeof(int))
-                );
-                if (entity_team == local_team) continue;
-
-                int health = static_cast<int>(
-                    hijacking::read(entity_pawn + offsets::m_iHealth, sizeof(int))
-                );
-                uint32_t color_argb = GetHealthColor(health);
-
-                uintptr_t glow_ptr = entity_pawn + offsets::glow::m_Glow;
-                hijacking::write(glow_ptr + offsets::glow::m_glowColorOverride, static_cast<uintptr_t>(color_argb), sizeof(uint32_t));
-                hijacking::write(glow_ptr + offsets::glow::m_bGlowing, static_cast<uintptr_t>(true), sizeof(bool));
-                hijacking::write(glow_ptr + offsets::glow::m_iGlowType, static_cast<uintptr_t>(4), sizeof(int));
-            }
-        } catch (const std::exception& e) {
-            std::cerr << "ESP error: " << e.what() << std::endl;
+void Glow::Update() {
+    try {
+        uintptr_t local_player = static_cast<uintptr_t>(
+            hijacking::read(clientBase + offsets::dwLocalPlayerPawn, sizeof(uintptr_t))
+        );
+        if (!local_player) {
+            return;
         }
 
+        int local_team = static_cast<int>(
+            hijacking::read(local_player + offsets::m_iTeamNum, sizeof(int))
+        );
+        auto pawns = GetEntityPawns();
+
+        for (uintptr_t entity_pawn : pawns) {
+            if (!entity_pawn) continue;
+
+            int life_state = static_cast<int>(
+                hijacking::read(entity_pawn + offsets::m_lifeState, sizeof(int))
+            );
+            if (life_state != 256) continue;
+
+            int entity_team = static_cast<int>(
+                hijacking::read(entity_pawn + offsets::m_iTeamNum, sizeof(int))
+            );
+            if (entity_team == local_team) continue;
+
+            int health = static_cast<int>(
+                hijacking::read(entity_pawn + offsets::m_iHealth, sizeof(int))
+            );
+            uint32_t color_argb = GetHealthColor(health);
+
+            uintptr_t glow_ptr = entity_pawn + offsets::glow::m_Glow;
+            hijacking::write(glow_ptr + offsets::glow::m_glowColorOverride, static_cast<uintptr_t>(color_argb), sizeof(uint32_t));
+            hijacking::write(glow_ptr + offsets::glow::m_bGlowing, static_cast<uintptr_t>(true), sizeof(bool));
+            hijacking::write(glow_ptr + offsets::glow::m_iGlowType, static_cast<uintptr_t>(4), sizeof(int));
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "ESP error: " << e.what() << std::endl;
     }
 }
