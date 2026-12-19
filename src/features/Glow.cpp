@@ -6,36 +6,42 @@
 
 std::vector<uintptr_t> Glow::GetEntityPawns() {
     std::vector<uintptr_t> pawns;
-    uintptr_t entity_list_base = static_cast<uintptr_t>(
-        hijacking::read(clientBase + offsets::dwEntityList, sizeof(uintptr_t))
+    uintptr_t local_player = static_cast<uintptr_t>(
+        hijacking::read(clientBase + offsets::dwLocalPlayerPawn, sizeof(uintptr_t))
     );
-    if (!entity_list_base) return pawns;
+    if (local_player < 0x10000 || local_player > 0x7FFFFFFFFFFF) return pawns;
+
+    uintptr_t ident = static_cast<uintptr_t>(
+        hijacking::read(local_player + 0x10, sizeof(uintptr_t))
+    );
+    if (ident < 0x10000 || ident > 0x7FFFFFFFFFFF) return pawns;
+
+    uint32_t local_handle = static_cast<uint32_t>(
+        hijacking::read(ident + 0x10, sizeof(uint32_t))
+    );
+    uint32_t local_idx = local_handle & 0x7FFFu;
+    if (local_idx >= 512) return pawns;
+
+    uintptr_t chunk0 = ident - 112ULL * local_idx;
 
     for (int i = 1; i < 64; ++i) {
-        uintptr_t list_entry = static_cast<uintptr_t>(
-            hijacking::read(entity_list_base + ((8 * (i & 0x7FFF) >> 9) + 16), sizeof(uintptr_t))
-        );
-        if (!list_entry) continue;
-
         uintptr_t entity_controller = static_cast<uintptr_t>(
-            hijacking::read(list_entry + 112 * (i & 0x1FF), sizeof(uintptr_t))
+            hijacking::read(chunk0 + 112ULL * static_cast<uintptr_t>(i), sizeof(uintptr_t))
         );
-        if (!entity_controller) continue;
+        if (entity_controller < 0x10000 || entity_controller > 0x7FFFFFFFFFFF) continue;
 
-        int controller_pawn_handle = static_cast<int>(
-            hijacking::read(entity_controller + offsets::m_hPlayerPawn, sizeof(int))
+        uint32_t controller_pawn_handle = static_cast<uint32_t>(
+            hijacking::read(entity_controller + offsets::m_hPlayerPawn, sizeof(uint32_t))
         );
-        if (!controller_pawn_handle) continue;
+        if (!controller_pawn_handle || controller_pawn_handle == 0xFFFFFFFFu) continue;
 
-        uintptr_t pawn_entry = static_cast<uintptr_t>(
-            hijacking::read(entity_list_base + (0x8 * ((controller_pawn_handle & 0x7FFF) >> 9) + 16), sizeof(uintptr_t))
-        );
-        if (!pawn_entry) continue;
+        uint32_t pawn_idx = controller_pawn_handle & 0x7FFFu;
+        if (pawn_idx >= 512) continue;
 
         uintptr_t entity_pawn = static_cast<uintptr_t>(
-            hijacking::read(pawn_entry + 112 * (controller_pawn_handle & 0x1FF), sizeof(uintptr_t))
+            hijacking::read(chunk0 + 112ULL * pawn_idx, sizeof(uintptr_t))
         );
-        if (entity_pawn) {
+        if (entity_pawn >= 0x10000 && entity_pawn <= 0x7FFFFFFFFFFF) {
             pawns.push_back(entity_pawn);
         }
     }
@@ -73,10 +79,10 @@ void Glow::Update() {
         for (uintptr_t entity_pawn : pawns) {
             if (!entity_pawn) continue;
 
-            int life_state = static_cast<int>(
-                hijacking::read(entity_pawn + offsets::m_lifeState, sizeof(int))
+            uint8_t life_state = static_cast<uint8_t>(
+                hijacking::read(entity_pawn + offsets::m_lifeState, sizeof(uint8_t))
             );
-            if (life_state != 256) continue;
+            if (life_state != 0) continue;
 
             int entity_team = static_cast<int>(
                 hijacking::read(entity_pawn + offsets::m_iTeamNum, sizeof(int))
@@ -90,8 +96,8 @@ void Glow::Update() {
 
             uintptr_t glow_ptr = entity_pawn + offsets::glow::m_Glow;
             hijacking::write(glow_ptr + offsets::glow::m_glowColorOverride, static_cast<uintptr_t>(color_argb), sizeof(uint32_t));
-            hijacking::write(glow_ptr + offsets::glow::m_bGlowing, static_cast<uintptr_t>(true), sizeof(bool));
-            hijacking::write(glow_ptr + offsets::glow::m_iGlowType, static_cast<uintptr_t>(4), sizeof(int));
+            hijacking::write(glow_ptr + offsets::glow::m_bGlowing, static_cast<uintptr_t>(1), sizeof(bool));
+            hijacking::write(glow_ptr + offsets::glow::m_iGlowType, static_cast<uintptr_t>(3), sizeof(int));
         }
     } catch (const std::exception& e) {
         std::cerr << "ESP error: " << e.what() << std::endl;
